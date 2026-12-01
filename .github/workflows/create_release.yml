@@ -1,0 +1,51 @@
+name: Generate Excel and Create Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'tag & release name (e.g. y9s3.1)'
+        required: true
+      release_body:
+        description: 'release notes'
+        required: true
+      prerelease:
+        description: 'Mark this release as a pre-release'
+        required: true
+        type: boolean
+        default: false
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Install uv
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+
+      - name: Run Python Script
+        env:
+          GOOGLE_SERVICE_ACCOUNT_CREDENTIALS: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_CREDENTIALS }}
+        # The locked SciPy version has prebuilt wheels for Python 3.13.
+        run: uv run --locked --python 3.13 python generate_weapon_stats_file.py "${{ github.event.inputs.tag_name }}"
+
+      - name: Sanitize Tag Name
+        id: sanitize_tag
+        run: |
+          echo "tag_name=${TAG_NAME// /_}" >> "$GITHUB_OUTPUT"
+        env:
+          TAG_NAME: ${{ github.event.inputs.tag_name }}
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.sanitize_tag.outputs.tag_name }}
+          name: ${{ github.event.inputs.tag_name }}
+          body: ${{ github.event.inputs.release_body }}
+          prerelease: ${{ inputs.prerelease }}
+          files: rainbow-six-siege-weapon-statistics.xlsx
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
